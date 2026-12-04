@@ -1,0 +1,12 @@
+package com.codeinspector.entity;
+
+public enum WebhookEventStatus {
+	RECEIVED,
+	PROCESSED,
+	DUPLICATE,
+	IGNORED_UNMAPPED,
+	IGNORED_DISABLED,
+	IGNORED_NO_COMMIT,
+	IGNORED_UNSUPPORTED_EVENT,
+	ERROR
+}

@@ -1,0 +1,164 @@
+spring:
+  config:
+    import: optional:file:.env[.properties]
+  application:
+    name: intelligent-automated-code-reviewer
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/codereviewer}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      pool-name: CodeInspectorHikariPool
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        jdbc:
+          time_zone: UTC
+    show-sql: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+    locations: classpath:db/migration
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS:false}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:codeinspector}
+    password: ${RABBITMQ_PASSWORD:codeinspector}
+  jackson:
+    time-zone: UTC
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    access:
+      default: none
+  endpoint:
+    health:
+      access: read_only
+  health:
+    mail:
+      # Mail is optional (summary emails); it must not fail the health probe
+      # used by the Docker health check.
+      enabled: false
+    rabbit:
+      # The broker availability is not a hard requirement of the web tier;
+      # keep the compose health check independent of RabbitMQ startup order.
+      enabled: false
+
+app:
+  # Application authentication (JWT). This is separate from GitHub
+  # authentication. Generate a random secret of at least 32 bytes for
+  # production, for example: openssl rand -base64 48
+  security:
+    jwt-secret: ${JWT_SECRET:}
+    jwt-expiry-hours: ${JWT_EXPIRY_HOURS:12}
+    seed-admin-email: ${SEED_ADMIN_EMAIL:}
+    seed-admin-password: ${SEED_ADMIN_PASSWORD:}
+
+  # Initial credentials must come from environment variables; there are no
+  # default credentials in source code.
+
+  # Asynchronous analysis processing mode: "rabbitmq" (default, requires a
+  # broker) or "in-process" (local development and tests without a broker).
+  async:
+    mode: ${ASYNC_MODE:rabbitmq}
+
+  email:
+    default-recipient: ${REVIEW_EMAIL_RECIPIENT:}
+
+  github:
+    api:
+      base-url: ${GITHUB_API_BASE_URL:https://api.github.com}
+    webhook:
+      secret: ${GITHUB_WEBHOOK_SECRET:}
+      url: ${GITHUB_WEBHOOK_URL:}
+    app:
+      app-id: ${GITHUB_APP_ID:}
+      private-key: ${GITHUB_APP_PRIVATE_KEY:}
+      private-key-file: ${GITHUB_APP_PRIVATE_KEY_PATH:${GITHUB_APP_PRIVATE_KEY_FILE:}}
+      client-id: ${GITHUB_APP_CLIENT_ID:}
+      slug: ${GITHUB_APP_SLUG:}
+      installation-url: ${GITHUB_APP_INSTALLATION_URL:}
+      setup-url: ${GITHUB_SETUP_URL:http://localhost:3000/settings/github}
+
+  # Static analysis engine. The container-based analyzers (ESLint/tsc,
+  # osv-scanner, SpotBugs) require Docker; PMD and Checkstyle run in-process
+  # on source text only.
+  analysis:
+    enabled-analyzers: ${ANALYZERS:pmd,checkstyle,eslint-tsc,osv}
+    max-files: ${ANALYSIS_MAX_FILES:200}
+    max-file-size-bytes: ${ANALYSIS_MAX_FILE_SIZE:2097152}
+    job-timeout-minutes: ${ANALYSIS_JOB_TIMEOUT_MINUTES:30}
+    max-attempts: ${ANALYSIS_MAX_ATTEMPTS:3}
+    docker:
+      enabled: ${ANALYSIS_DOCKER_ENABLED:true}
+      node-image: ${ANALYZER_NODE_IMAGE:codeinspector/analyzer-nodejs:latest}
+      osv-image: ${ANALYZER_OSV_IMAGE:codeinspector/osv-scanner:latest}
+      jdk-image: ${ANALYZER_JDK_IMAGE:codeinspector/analyzer-jdk:latest}
+      cpu-limit: ${ANALYZER_CPU_LIMIT:1.0}
+      memory-limit: ${ANALYZER_MEMORY_LIMIT:1g}
+      timeout-seconds: ${ANALYZER_TIMEOUT_SECONDS:180}
+      osv-timeout-seconds: ${ANALYZER_OSV_TIMEOUT_SECONDS:120}
+
+  # Quality score = max(0, 100 - (critical*w_c + high*w_h + medium*w_m + low*w_l))
+  # Technical debt = sum of remediation estimates (minutes) of open findings.
+  scoring:
+    weights:
+      critical: ${SCORE_WEIGHT_CRITICAL:25.0}
+      high: ${SCORE_WEIGHT_HIGH:12.5}
+      medium: ${SCORE_WEIGHT_MEDIUM:6.0}
+      low: ${SCORE_WEIGHT_LOW:2.0}
+    remediation:
+      critical: ${DEBT_CRITICAL_MINUTES:240}
+      high: ${DEBT_HIGH_MINUTES:120}
+      medium: ${DEBT_MEDIUM_MINUTES:30}
+      low: ${DEBT_LOW_MINUTES:10}
+
+  cors:
+    allowed-origins:
+      - ${FRONTEND_URL:http://localhost:3000}
+      - http://localhost:5173
+      - http://127.0.0.1:5173
+    allowed-methods:
+      - GET
+      - POST
+      - PUT
+      - PATCH
+      - DELETE
+      - OPTIONS
+    allowed-headers:
+      - "*"
+    allow-credentials: true
+
+logging:
+  level:
+    root: INFO
+    com.codeinspector: DEBUG
+    org.springframework.web: INFO
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN
+    org.hibernate.type.descriptor.sql: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
